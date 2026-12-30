@@ -4,12 +4,10 @@ ARG PASEO_IMAGE=ghcr.io/getpaseo/paseo:latest
 
 # Clone outside the base image's /home/paseo volume. Files created by RUN in a
 # volume are not retained in the final image; COPY from this stage is retained.
-FROM debian:trixie-slim AS skills
+FROM alpine:3.22 AS skills
 ARG MATTPOCOCK_SKILLS_REF=main
 RUN set -eux; \
-    apt-get update; \
-    apt-get install -y --no-install-recommends ca-certificates git; \
-    rm -rf /var/lib/apt/lists/*; \
+    apk add --no-cache ca-certificates git; \
     git clone --depth 1 --branch "${MATTPOCOCK_SKILLS_REF}" \
       https://github.com/mattpocock/skills.git /skills; \
     rm -rf /skills/.git; \
