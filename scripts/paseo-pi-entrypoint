@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export HOME="${HOME:-/home/paseo}"
+export PI_CODING_AGENT_DIR="${PI_CODING_AGENT_DIR:-${HOME}/.pi/agent}"
+
+# Paseo declares /home/paseo as a volume. Keep add-ons outside that volume and
+# populate only missing files in the persistent home on first startup.
+addons_home=/opt/paseo-pi
+mkdir -p "${PI_CODING_AGENT_DIR}/extensions" "${HOME}/.pi/skills"
+if [[ "$(id -u)" -eq 0 ]] && id paseo >/dev/null 2>&1; then
+  chown paseo:paseo "${PI_CODING_AGENT_DIR}" \
+    "${PI_CODING_AGENT_DIR}/extensions" "${HOME}/.pi/skills"
+fi
+
+if [[ -d "${addons_home}/skills/mattpocock-skills" && ! -e "${HOME}/.pi/skills/mattpocock-skills" ]]; then
+  cp -a "${addons_home}/skills/mattpocock-skills" "${HOME}/.pi/skills/"
+  if [[ "$(id -u)" -eq 0 ]] && id paseo >/dev/null 2>&1; then
+    chown -R paseo:paseo "${HOME}/.pi/skills/mattpocock-skills"
+  fi
+fi
+
+if [[ -d "${addons_home}/extensions" ]]; then
+  for source in "${addons_home}/extensions"/*; do
+    [[ -e "${source}" ]] || continue
+    name="${source##*/}"
+    destination="${PI_CODING_AGENT_DIR}/extensions/${name}"
+    if [[ ! -e "${destination}" ]]; then
+      cp -a "${source}" "${destination}"
+      if [[ "$(id -u)" -eq 0 ]] && id paseo >/dev/null 2>&1; then
+        chown -R paseo:paseo "${destination}"
+      fi
+    fi
+  done
+fi
+
+# Create a usable Pi model configuration on first startup. Existing models.json
+# files are deliberately preserved so user changes and credentials are safe.
+if [[ -n "${INFERENCE_HOST:-}" && -n "${INFERENCE_MODEL:-}" ]]; then
+  models_file="${PI_CODING_AGENT_DIR}/models.json"
+  if [[ ! -f "${models_file}" ]]; then
+    MODELS_FILE="${models_file}" node <<'NODE'
+const fs = require("node:fs");
+
+const modelsFile = process.env.MODELS_FILE;
+const host = process.env.INFERENCE_HOST.replace(/\/+$/, "");
+const baseUrl = host.endsWith("/v1") ? host : `${host}/v1`;
+const model = process.env.INFERENCE_MODEL;
+
+const config = {
+  $schema: "https://pi.dev/schemas/models.schema.json",
+  providers: {
+    "self-hosted": {
+      baseUrl,
+      api: "openai-completions",
+      apiKey: process.env.INFERENCE_API_KEY ? "$INFERENCE_API_KEY" : "local",
+      models: [
+        {
+          id: model,
+          name: model,
+          input: ["text"],
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        },
+      ],
+    },
+  },
+};
+
+fs.writeFileSync(modelsFile, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
+NODE
+    if [[ "$(id -u)" -eq 0 ]] && id paseo >/dev/null 2>&1; then
+      chown paseo:paseo "${models_file}"
+    fi
+  fi
+fi
+
+exec /usr/local/bin/paseo-docker-entrypoint "$@"
