@@ -5,6 +5,8 @@ on:
     branches: [main]
     # Stable and prerelease tags both receive an immutable version tag.
     tags: [v*]
+  pull_request:
+    branches: [main]
   schedule:
     # Rebuild from the latest Paseo, Pi, and Matt Pocock skills every day.
     - cron: "17 3 * * *"
@@ -35,25 +37,43 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
       - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Resolve upstream Paseo version
+        id: upstream
+        run: |
+          set -euo pipefail
+          version="$(docker run --rm --entrypoint /bin/sh \
+            ghcr.io/getpaseo/paseo:latest \
+            -c 'paseo --version')"
+          version="$(printf '%s' "${version}" | tr -c 'A-Za-z0-9_.-' '-')"
+          if [[ -z "${version}" ]]; then
+            echo "Unable to determine the upstream Paseo version" >&2
+            exit 1
+          fi
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+
       - name: Resolve image tags
         id: meta
         env:
           IMAGE: ghcr.io/${{ github.repository }}
           REF_NAME: ${{ github.ref_name }}
+          PASEO_VERSION: ${{ steps.upstream.outputs.version }}
         run: |
           set -euo pipefail
           image="$(printf '%s' "${IMAGE}" | tr '[:upper:]' '[:lower:]')"
           sha="${GITHUB_SHA::12}"
           tags="${image}:latest"
           tags="${tags}"$'\n'"${image}:${sha}"
+          tags="${tags}"$'\n'"${image}:paseo-${PASEO_VERSION}-${sha}"
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             tags="${tags}"$'\n'"${image}:${REF_NAME}"
+            tags="${tags}"$'\n'"${image}:${REF_NAME}-paseo-${PASEO_VERSION}"
           fi
           {
             echo "tags<<EOF"
@@ -67,10 +87,10 @@ jobs:
           context: .
           file: ./Dockerfile
           platforms: ${{ env.PLATFORMS }}
-          push: true
+          push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           build-args: |
-            PASEO_IMAGE=ghcr.io/getpaseo/paseo:latest
+            PASEO_IMAGE=ghcr.io/getpaseo/paseo:${{ steps.upstream.outputs.version }}
             PI_VERSION=latest
             MATTPOCOCK_SKILLS_REF=main
           cache-from: type=gha

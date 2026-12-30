@@ -138,9 +138,23 @@ If your server has different capabilities, edit the generated model's
 - daily at 03:17 UTC;
 - through manual workflow dispatch.
 
-Each build publishes `latest` and a 12-character commit SHA tag. The workflow
-explicitly pulls the latest Paseo base image, Pi npm package, and Matt Pocock
-skills branch, so scheduled builds pick up upstream changes.
+Each build publishes `latest`, a 12-character commit SHA tag, and an immutable
+`paseo-<paseo-version>-<commit-sha>` tag. The workflow reads `paseo --version`
+from the upstream image and pins `PASEO_IMAGE` to that exact version, so the tag
+always identifies the Paseo version in the image. For `v*` source tags, it also
+publishes `<source-tag>-paseo-<paseo-version>`.
+
+For example, a tag such as `paseo-0.23.2-1d7b8ef...` identifies Paseo `0.23.2`.
+You can verify the version in a pulled image by replacing the tag with the one
+you want to inspect:
+
+```bash
+docker run --rm ghcr.io/mhoyer-ai/paseo-pi:latest paseo --version
+```
+
+Pull request builds validate the image without publishing it. The workflow still
+pulls the latest Pi npm package and Matt Pocock skills branch, so scheduled builds
+pick up upstream changes.
 
 To publish a version manually, create and push a `vX.Y.Z` tag. GHCR authentication
 uses the workflow's `GITHUB_TOKEN` with `packages: write` permission.
