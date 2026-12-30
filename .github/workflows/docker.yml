@@ -70,10 +70,9 @@ jobs:
           sha="${GITHUB_SHA::12}"
           tags="${image}:latest"
           tags="${tags}"$'\n'"${image}:${sha}"
-          tags="${tags}"$'\n'"${image}:paseo-${PASEO_VERSION}-${sha}"
+          tags="${tags}"$'\n'"${image}:${PASEO_VERSION}"
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             tags="${tags}"$'\n'"${image}:${REF_NAME}"
-            tags="${tags}"$'\n'"${image}:${REF_NAME}-paseo-${PASEO_VERSION}"
           fi
           {
             echo "tags<<EOF"
