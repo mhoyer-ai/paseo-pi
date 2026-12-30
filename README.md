@@ -138,18 +138,19 @@ If your server has different capabilities, edit the generated model's
 - daily at 03:17 UTC;
 - through manual workflow dispatch.
 
-Each build publishes `latest`, a 12-character commit SHA tag, and an immutable
-`paseo-<paseo-version>-<commit-sha>` tag. The workflow reads `paseo --version`
-from the upstream image and pins `PASEO_IMAGE` to that exact version, so the tag
-always identifies the Paseo version in the image. For `v*` source tags, it also
-publishes `<source-tag>-paseo-<paseo-version>`.
+Each publishing build publishes `latest`, a 12-character commit SHA tag, and
+the pure `<paseo-version>` tag (for example, `0.23.2`). The workflow reads
+`paseo --version` from the upstream image and pins `PASEO_IMAGE` to that exact
+version, so the pure version tag identifies the Paseo version in the image.
+Subsequent builds update that version tag even when the upstream version stays
+the same and only the resulting image SHA changes. For `v*` source tags, it also
+publishes the source tag itself.
 
-For example, a tag such as `paseo-0.23.2-1d7b8ef...` identifies Paseo `0.23.2`.
-You can verify the version in a pulled image by replacing the tag with the one
-you want to inspect:
+For example, `ghcr.io/mhoyer-ai/paseo-pi:0.23.2` identifies Paseo `0.23.2`.
+You can verify the version in a pulled image:
 
 ```bash
-docker run --rm ghcr.io/mhoyer-ai/paseo-pi:latest paseo --version
+docker run --rm ghcr.io/mhoyer-ai/paseo-pi:0.23.2 paseo --version
 ```
 
 Pull request builds validate the image without publishing it. The workflow still
